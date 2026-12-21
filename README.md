@@ -19,6 +19,7 @@ Budgets are finite and need is uneven. A dollar buys a different number of homes
 - **Stakeholder lenses.** *Planner*, *Budget Office*, and *Community Advocate* weight need differently. This follows the role-based portal pattern (owner/worker/tenant) of the Lepus product family.
 - **Approve/reject queue.** Review each recommended allocation before it goes into a plan.
 - **Baseline comparison.** See how much more the optimized plan achieves than a naive population-proportional split.
+- **Shareable scenarios.** Every setting is kept in the link, and a plan exports to CSV and JSON with its sources.
 - **Citations everywhere.** Every number links back to its source. Missing data stays `null` and is never estimated.
 
 ## Lineage: built on Lepus Analytics

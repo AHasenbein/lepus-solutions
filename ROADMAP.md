@@ -10,7 +10,6 @@ Each item lists the real public dataset it would use. Contributors can pick item
 | **ELI income limits.** Show the 30% AMI income limit so readers can see what "extremely low income" means locally. | [HUD Income Limits](https://www.huduser.gov/portal/datasets/il.html) |
 | **Dark mode / theme polish.** Complete the Lepus Analytics dark zinc/indigo theme and add a light toggle. | n/a |
 | **Accessibility audit.** Keyboard navigation for the map, color contrast, and a screen-reader table fallback for the choropleth. | [WCAG 2.2](https://www.w3.org/WAI/standards-guidelines/wcag/) |
-| **Scenario saving.** Encode budget, lens, and interventions in the URL so a scenario can be shared, with export to CSV/JSON. | n/a |
 
 ## Next (new data and models)
 

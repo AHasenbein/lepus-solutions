@@ -3,6 +3,7 @@ import statesData from './data/states.json'
 import interventionsData from './data/interventions.json'
 import budgetPresets from './data/budgetPresets.json'
 import * as engine from './engine/allocate.js'
+import { SCENARIO_LIMITS, readScenarioHash, writeScenarioHash } from './engine/scenario.js'
 import { Button, Logo, PoweredBy, PlaceholderBanner } from './components/ui.jsx'
 import { BudgetControl, Hero, LensPicker, RangeField } from './components/dashboard/Controls.jsx'
 import { Approvals, RankTable } from './components/dashboard/Tables.jsx'
@@ -28,30 +29,9 @@ const SOURCES = { ...(statesData.sources ?? {}), ...(interventionsData.sources ?
 const FIELD_SOURCES = statesData.fieldSources ?? {}
 const ALL_IV = INTERVENTIONS.map((i) => i.id)
 const LENS_KEYS = Object.keys(LENSES)
-const WEIGHT_KEYS = ['shortage', 'homelessness', 'rentBurden', 'costEfficiency']
-const DEFAULT_SPREAD = 200
+const KNOWN_IDS = { lensKeys: LENS_KEYS, interventionIds: ALL_IV, fips: Object.keys(STATES) }
 const NEW_BUILD_ID = 'new-construction'
 const DEFAULT_BUDGET = budgetPresets.find((p) => p.amount === 1250000000)?.amount ?? 1e9
-
-function readHash() {
-  try {
-    const p = new URLSearchParams(window.location.hash.slice(1))
-    const list = (k) => (p.get(k) ? p.get(k).split(',').filter(Boolean) : null)
-    const w = list('w')?.map(Number)
-    const b = Number(p.get('b'))
-    return {
-      budget: Number.isFinite(b) && b > 0 ? b : null,
-      lens: LENS_KEYS.includes(p.get('l')) ? p.get('l') : null,
-      weights: w && w.length === 4 && w.every(Number.isFinite) ? Object.fromEntries(WEIGHT_KEYS.map((k, i) => [k, w[i]])) : null,
-      excluded: list('x')?.filter((f) => STATES[f]) ?? null,
-      enabled: list('e')?.filter((id) => ALL_IV.includes(id)) ?? null,
-      spread: Number.isFinite(Number(p.get('s'))) && p.get('s') !== null ? Number(p.get('s')) : null,
-      newBuild: Number.isFinite(Number(p.get('n'))) && p.get('n') !== null ? Number(p.get('n')) : null,
-    }
-  } catch {
-    return {}
-  }
-}
 
 function safeAllocate(params) {
   try {
@@ -78,7 +58,7 @@ function computeGain(result, params) {
 }
 
 export default function App() {
-  const [initial] = useState(readHash)
+  const [initial] = useState(() => readScenarioHash(window.location.hash, KNOWN_IDS))
   const [budget, setBudget] = useState(initial.budget ?? DEFAULT_BUDGET)
   const [lensKey, setLensKey] = useState(initial.lens ?? LENS_KEYS[0])
   const [customWeights, setCustomWeights] = useState(initial.weights)
@@ -92,19 +72,22 @@ export default function App() {
   const [view, setView] = useState(() => (new URLSearchParams(window.location.hash.slice(1)).get('view') === 'city' ? 'city' : 'states')) // 'states' | 'city'
   // Diminishing-returns exponent. A tunable model assumption (not data): higher means each
   // state's next unit is worth less sooner, standing in for local absorption capacity.
-  const [spread, setSpread] = useState(initial.spread ?? DEFAULT_SPREAD)
+  const [spread, setSpread] = useState(initial.spread ?? SCENARIO_LIMITS.spread.default)
   const dSpread = useDeferredValue(spread)
   // Policy floor (percent of budget) for new construction, which adds supply; cheaper rehab/conversion otherwise win every dollar.
-  const [newBuild, setNewBuild] = useState(initial.newBuild ?? 0)
+  const [newBuild, setNewBuild] = useState(initial.newBuild ?? SCENARIO_LIMITS.newBuild.default)
   const dNewBuild = useDeferredValue(newBuild)
+  // Policy cap (percent of budget) on what any one state can receive.
+  const [stateCap, setStateCap] = useState(initial.stateCap ?? SCENARIO_LIMITS.stateCap.default)
+  const dStateCap = useDeferredValue(stateCap)
 
   const weights = customWeights ?? LENSES[lensKey].weights
   const dBudget = useDeferredValue(budget)
   const dWeights = useDeferredValue(weights)
 
   const params = useMemo(
-    () => ({ budget: dBudget, states: STATES, interventions: INTERVENTIONS, weights: dWeights, enabledInterventions: enabled, excludedFips: excluded, alpha: dSpread, minSharePerIntervention: { [NEW_BUILD_ID]: dNewBuild / 100 } }),
-    [dBudget, dWeights, enabled, excluded, dSpread, dNewBuild],
+    () => ({ budget: dBudget, states: STATES, interventions: INTERVENTIONS, weights: dWeights, enabledInterventions: enabled, excludedFips: excluded, alpha: dSpread, maxSharePerState: dStateCap / 100, minSharePerIntervention: { [NEW_BUILD_ID]: dNewBuild / 100 } }),
+    [dBudget, dWeights, enabled, excluded, dSpread, dNewBuild, dStateCap],
   )
   const result = useMemo(() => safeAllocate(params), [params])
   const gain = useMemo(() => computeGain(result, params), [result, params])
@@ -118,16 +101,16 @@ export default function App() {
 
   // Keep the URL hash in sync so any scenario can be shared.
   useEffect(() => {
-    const p = new URLSearchParams()
-    p.set('b', String(Math.round(budget)))
-    p.set('l', lensKey)
-    if (customWeights) p.set('w', WEIGHT_KEYS.map((k) => customWeights[k] ?? 0).join(','))
-    if (excluded.length) p.set('x', excluded.join(','))
-    if (enabled.length !== ALL_IV.length) p.set('e', enabled.join(','))
-    if (spread !== DEFAULT_SPREAD) p.set('s', String(spread))
-    if (newBuild) p.set('n', String(newBuild))
-    window.history.replaceState(null, '', `#${p.toString()}`)
-  }, [budget, lensKey, customWeights, excluded, enabled, spread, newBuild])
+    window.history.replaceState(null, '', writeScenarioHash({ budget, lens: lensKey, weights: customWeights, excluded, enabled, spread, newBuild, stateCap }, KNOWN_IDS))
+  }, [budget, lensKey, customWeights, excluded, enabled, spread, newBuild, stateCap])
+
+  // Pasting a scenario link into an open tab only changes the hash, which does not load the page
+  // again. Reload so the link is restored in full. Our own replaceState calls never fire this event.
+  useEffect(() => {
+    const reload = () => window.location.reload()
+    window.addEventListener('hashchange', reload)
+    return () => window.removeEventListener('hashchange', reload)
+  }, [])
 
   const approvalRows = Object.entries(result?.byState ?? {})
     .filter(([, b]) => b.dollars > 0)
@@ -152,7 +135,13 @@ export default function App() {
       window.prompt('Copy this scenario link', window.location.href)
     }
   }
-  const doExport = () => exportPlan({ result, states: STATES, interventions: INTERVENTIONS, params: { budget, lens: lensKey, weights, excludedFips: excluded, enabledInterventions: enabled } })
+  const doExport = () => exportPlan({
+    result, states: STATES, interventions: INTERVENTIONS, sources: SOURCES, fieldSources: FIELD_SOURCES, scenarioUrl: window.location.href,
+    params: {
+      budget, lens: customWeights ? 'custom' : lensKey, weights, excludedFips: excluded, enabledInterventions: enabled,
+      alpha: spread, maxSharePerState: stateCap / 100, minSharePerIntervention: { [NEW_BUILD_ID]: newBuild / 100 },
+    },
+  })
   const lensLabel = customWeights ? 'Custom weights' : LENSES[lensKey].label
   // Compact snapshot of the current plan for the AI features: only engine output and sourced data.
   const aiContext = useMemo(() => {
@@ -224,20 +213,33 @@ export default function App() {
                 id="spread"
                 label="Diminishing returns (absorption capacity)"
                 value={spread}
-                min={0}
-                max={500}
+                min={SCENARIO_LIMITS.spread.min}
+                max={SCENARIO_LIMITS.spread.max}
                 step={10}
                 onChange={setSpread}
                 hint="Model assumption, not data. Higher values spread money across more states as each state's capacity to build fills; 0 puts money purely where need per dollar is highest."
               />
+              <div className="mt-4">
+                <RangeField
+                  id="state-cap"
+                  label="Maximum share for any one state"
+                  value={stateCap}
+                  min={SCENARIO_LIMITS.stateCap.min}
+                  max={SCENARIO_LIMITS.stateCap.max}
+                  step={5}
+                  onChange={setStateCap}
+                  format={(v) => `${v}%`}
+                  hint="Policy choice, not data. Lower values spread the budget across more states; 100% removes the cap."
+                />
+              </div>
               {enabled.includes(NEW_BUILD_ID) && (
                 <div className="mt-4">
                   <RangeField
                     id="new-build-floor"
                     label="Minimum share for new construction (new supply)"
                     value={newBuild}
-                    min={0}
-                    max={60}
+                    min={SCENARIO_LIMITS.newBuild.min}
+                    max={SCENARIO_LIMITS.newBuild.max}
                     step={5}
                     onChange={setNewBuild}
                     format={(v) => `${v}%`}

@@ -151,7 +151,7 @@ export function topDiffs(aDollars = {}, bDollars = {}, n = 8) {
     .slice(0, n)
 }
 
-// ---------- URL hash (c-prefixed keys; App.jsx owns b,l,w,x,e,s) ----------
+// ---------- URL hash (c-prefixed keys; engine/scenario.js owns b,l,w,x,e,s,n,c) ----------
 
 export const CITY_KEYS = ['view', 'cid', 'cb', 'cl', 'cc', 'co', 'cq', 'cv', 'cd', 'cx', 'ca']
 

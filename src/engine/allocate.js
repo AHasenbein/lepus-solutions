@@ -393,13 +393,13 @@ function explain(ctx, r, { shareState, shareIv }) {
   const top = [...COMPONENTS].sort((a, b) => (w[b] ?? 0) - (w[a] ?? 0))[0]
   out.push(`${lensKey ? `${LENSES[lensKey].label} lens` : 'Custom weights'}: ${COMPONENT_LABELS[top]} carries the most weight (${Math.round(((w[top] ?? 0) / wsum) * 100)}%).`)
   if (!r.totalSpent) {
-    out.push('Nothing was allocated: no eligible ${ctx.noun} and intervention combination (check exclusions and enabled interventions).')
+    out.push(`Nothing was allocated: no eligible ${ctx.noun} and intervention combination (check exclusions and enabled interventions).`)
     return out
   }
   const ranked = Object.entries(r.byState).filter(([, b]) => b.dollars > 0).sort((a, b) => a[1].rank - b[1].rank)
   for (const [fips, b] of ranked.slice(0, 3)) {
     const s = ctx.st.find((x) => x.fips === fips).s
-    const capped = b.dollars >= ctx.budget * shareState - 1 ? ' (hit the ${ctx.noun} share cap)' : ''
+    const capped = b.dollars >= ctx.budget * shareState - 1 ? ` (hit the ${ctx.noun} share cap)` : ''
     out.push(`${s.name ?? fips} gets ${money(b.dollars)} for ${b.units.toLocaleString('en-US')} units${capped}: need score ${b.needScore.toFixed(2)}, driven mostly by ${COMPONENT_LABELS[b.driver] ?? 'n/a'}.`)
   }
   out.push(`${ranked.length} ${ranked.length === 1 ? ctx.noun : ctx.nounMany} funded. ${r.totalUnits.toLocaleString('en-US')} units at an average ${money(r.avgCostPerUnit ?? 0)} each${r.shortageClosedPct !== null ? ` reach ${r.shortageClosedPct.toFixed(2)}% of the ${ctx.shortageLabel}` : ''}.`)
