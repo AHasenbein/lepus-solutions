@@ -47,6 +47,11 @@ Every number must come from a cited public source. Unknown → `null`. Never est
 ```
 Pure functions, no React.
 
+## Scenario: `src/engine/scenario.js`
+- `readScenarioHash(hash, { lensKeys, interventionIds, fips })` and `writeScenarioHash(scenario, { interventionIds })` convert a nationwide scenario to and from the URL hash. Keys: `b` budget, `l` lens, `w` custom weights, `x` excluded states, `e` enabled interventions, `s` diminishing returns, `n` new-construction floor (%), `c` per-state cap (%). City view keys are separate (see [docs/CITY_VIEW.md](docs/CITY_VIEW.md)). Existing keys must keep their meaning so old links still work.
+- `planToCsv(plan)` and `planToJson(plan)` build the exports, including source citations.
+Pure functions, no React.
+
 ## Engine (optional): `src/engine/finance.js`
 An optional subsidy-gap module, ported from the Lepus Analytics underwriting (NPV/IRR) deal math. The app must build and run without it. Load it with `import.meta.glob('../engine/finance.js')` (or a similar optional import), never with a static import that breaks when the file is missing.
 - `subsidyGap({ costPerUnit, monthlyRent, operatingCostPerUnitYear, discountRate, years }) → { gapPerUnit, npvRentPerUnit, irr|null }`

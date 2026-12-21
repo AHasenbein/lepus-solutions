@@ -1,5 +1,6 @@
 import { Button, Card, CardHeader, PoweredBy } from '../ui.jsx'
 import { fmtMoney, fmtNum } from './format.js'
+import { planToCsv, planToJson } from '../../engine/scenario.js'
 
 /** Top-5 states under each stakeholder lens, side by side. `byLens` = { key: { label, result } }. */
 export function LensCompare({ byLens, states, activeKey }) {
@@ -102,19 +103,8 @@ function download(name, text, type) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-const csvCell = (v) => {
-  const s = v == null ? '' : String(v)
-  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-
-export function exportPlan({ result, states, interventions, params }) {
-  const ivName = Object.fromEntries(interventions.map((i) => [i.id, i.name]))
-  const rows = [['rank', 'fips', 'state', 'intervention', 'dollars', 'units', 'people_housed', 'need_score']]
-  for (const a of result?.allocations ?? []) {
-    if (!(a.dollars > 0)) continue
-    rows.push([result.byState?.[a.fips]?.rank, a.fips, states[a.fips]?.name, ivName[a.interventionId] ?? a.interventionId, Math.round(a.dollars), a.units, Math.round(a.peopleHoused ?? 0), a.needScore?.toFixed?.(4)])
-  }
-  download('lepus-solutions-plan.csv', rows.map((r) => r.map(csvCell).join(',')).join('\n'), 'text/csv')
-  const { allocations, byState, byIntervention, ...summary } = result ?? {}
-  download('lepus-solutions-plan.json', JSON.stringify({ generatedBy: 'Lepus Solutions (powered by Lepus Analytics)', params, summary, byState, byIntervention, allocations }, null, 2), 'application/json')
+/** Downloads the plan as CSV and JSON. `plan` is the input of planToCsv and planToJson. */
+export function exportPlan(plan) {
+  download('lepus-solutions-plan.csv', planToCsv(plan), 'text/csv')
+  download('lepus-solutions-plan.json', planToJson(plan), 'application/json')
 }
