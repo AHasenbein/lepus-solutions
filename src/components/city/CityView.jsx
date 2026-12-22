@@ -58,6 +58,9 @@ const More = ({ summary = 'Why this matters', children }) => (
   </details>
 )
 
+// The city hash at the last unmount (this page session). Wins over the page-load link on remount.
+let lastCityHash = null
+
 export default function CityView({ interventions: ivProp, initialCityId = '48453', initialHash }) {
   const interventions = useMemo(() => {
     const src = ivProp ?? interventionsData
@@ -71,7 +74,8 @@ export default function CityView({ interventions: ivProp, initialCityId = '48453
   // Prefer the hash the page opened with (App may already have rewritten location.hash), but only
   // when it carries city keys; otherwise read the live hash.
   const [h0] = useState(() => {
-    const first = initialHash != null ? readCityHash(initialHash) : null
+    const start = lastCityHash ?? initialHash
+    const first = start != null ? readCityHash(start) : null
     return first?.cityId || first?.budget != null ? first : readCityHash()
   })
   const [pickedId, setPickedId] = useState(h0.cityId ?? initialCityId)
@@ -146,7 +150,11 @@ export default function CityView({ interventions: ivProp, initialCityId = '48453
           // baseline's units unrounded instead (dollars / national cost per unit: tracts have no cost
           // index, so the engine prices them at national cost). Conservative: it favors the baseline.
           const unrounded = baselineUnrounded(nb, enabledIv)
-          if (unrounded != null) {
+          if (!vacancyCap && isNum(result.exactUnits) && isNum(nb?.exactUnits)) {
+            // Like for like: both sides unrounded (the vacancy cap, when on, only applies to the plan).
+            baselineUnits = nb.exactUnits
+            gain = nb.exactUnits > 0 ? (100 * (result.exactUnits - nb.exactUnits)) / nb.exactUnits : null
+          } else if (unrounded != null) {
             baselineUnits = unrounded
             gain = unrounded > 0 ? (100 * (result.totalUnits - unrounded)) / unrounded : null
           } else if (typeof engine.efficiencyGain === 'function') {
@@ -260,7 +268,11 @@ export default function CityView({ interventions: ivProp, initialCityId = '48453
     const t = setTimeout(() => window.history.replaceState(null, '', writeCityHash(hashState, window.location.hash)), 0)
     return () => clearTimeout(t)
   }, [hashState, ready])
-  useEffect(() => () => window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${stripCityHash(window.location.hash)}`), [])
+  useEffect(() => () => {
+    // Remember this session's city settings so returning to the tab restores them, not the page-load link.
+    lastCityHash = window.location.hash
+    window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${stripCityHash(window.location.hash)}`)
+  }, [])
   const shareLink = typeof window !== 'undefined' ? `${window.location.origin}${window.location.pathname}${writeCityHash(hashState, window.location.hash)}` : ''
 
   // ----- scenario metrics, compare, explanation -----

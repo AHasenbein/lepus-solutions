@@ -80,6 +80,8 @@ export function useHistory(snapshot, apply, { delay = 500, enabled = true } = {}
     if (!enabled) return undefined
     const onKey = (e) => {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || isTextTarget(e.target)) return
+      // Never change the plan behind an open dialog (report, sources, palette, tour).
+      if (document.querySelector('[aria-modal="true"]')) return
       const k = e.key.toLowerCase()
       if (k === 'z' && !e.shiftKey) { e.preventDefault(); undo() }
       else if ((k === 'z' && e.shiftKey) || (k === 'y' && !e.metaKey)) { e.preventDefault(); redo() }
