@@ -8,8 +8,11 @@ Each item lists the real public dataset it would use. Contributors can pick item
 |---|---|
 | **HUD Fair Market Rent in the state detail panel.** Show the 2-bedroom FMR next to the ACS median gross rent. | [HUD Fair Market Rents](https://www.huduser.gov/portal/datasets/fmr.html) |
 | **ELI income limits.** Show the 30% AMI income limit so readers can see what "extremely low income" means locally. | [HUD Income Limits](https://www.huduser.gov/portal/datasets/il.html) |
-| **Dark mode / theme polish.** Complete the Lepus Analytics dark zinc/indigo theme and add a light toggle. | n/a |
 | **Accessibility audit.** Keyboard navigation for the map, color contrast, and a screen-reader table fallback for the choropleth. | [WCAG 2.2](https://www.w3.org/WAI/standards-guidelines/wcag/) |
+
+## Recently shipped
+
+Light/dark theme toggle, saved scenarios with undo/redo and compare, a printable plan report, a Ctrl/Cmd+K command palette, need-score breakdowns and state compare, a robustness check, code-splitting, and a rebuilt City / County view.
 
 ## Next (new data and models)
 

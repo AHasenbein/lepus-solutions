@@ -45,12 +45,19 @@ Every number must come from a cited public source. Unknown → `null`. Never est
   byIntervention: { [id]: { dollars, units } },
   needScores: { [fips]: number }, explanation: string[] }
 ```
+Results also carry `exactUnits` and `exactPeopleHoused`: unrounded dollars ÷ cost per unit. Displays use the floored `totalUnits`; `efficiencyGain` compares the unrounded values so a thinly spread baseline is not penalized by rounding.
 Pure functions, no React.
 
 ## Scenario: `src/engine/scenario.js`
 - `readScenarioHash(hash, { lensKeys, interventionIds, fips })` and `writeScenarioHash(scenario, { interventionIds })` convert a nationwide scenario to and from the URL hash. Keys: `b` budget, `l` lens, `w` custom weights, `x` excluded states, `e` enabled interventions, `s` diminishing returns, `n` new-construction floor (%), `c` per-state cap (%). City view keys are separate (see [docs/CITY_VIEW.md](docs/CITY_VIEW.md)). Existing keys must keep their meaning so old links still work.
 - `planToCsv(plan)` and `planToJson(plan)` build the exports, including source citations.
 Pure functions, no React.
+
+## Saved scenarios: `src/engine/scenarioStore.js`
+Saved scenarios are stored in `localStorage` as scenario link hashes and are read back through `readScenarioHash`, so corrupt or stale storage falls back to defaults and never breaks the page. The module also diffs two allocation results (totals, states gained or lost, biggest dollar movers). Pure functions, no React. Tests are in `src/engine/scenarioStore.test.mjs`.
+
+## Theme: `src/components/theme.js`
+`useTheme()` returns the current theme (`'dark' | 'light'`) and re-renders on change; `setTheme(t)` switches it. The theme is `data-theme` on `<html>` (`dark` by default, or `light`), is saved in `localStorage`, and `?theme=light|dark` overrides it. Colors that classes can't reach (charts, maps, sliders) use the `--chart-*`, `--map-*` and `--range-fill` CSS variables in `src/index.css`. New UI should use the semantic zinc/indigo Tailwind classes so it flips automatically.
 
 ## Engine (optional): `src/engine/finance.js`
 An optional subsidy-gap module, ported from the Lepus Analytics underwriting (NPV/IRR) deal math. The app must build and run without it. Load it with `import.meta.glob('../engine/finance.js')` (or a similar optional import), never with a static import that breaks when the file is missing.

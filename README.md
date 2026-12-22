@@ -20,6 +20,13 @@ Budgets are finite and need is uneven. A dollar buys a different number of homes
 - **Approve/reject queue.** Review each recommended allocation before it goes into a plan.
 - **Baseline comparison.** See how much more the optimized plan achieves than a naive population-proportional split.
 - **Shareable scenarios.** Every setting is kept in the link, and a plan exports to CSV and JSON with its sources.
+- **Saved scenarios, undo/redo and compare.** Save named scenarios in the browser, step back with Ctrl/Cmd+Z, and compare any two plans side by side (totals, states gained or lost, biggest dollar moves).
+- **Why this state?** Each state's need score is broken into its four weighted signals, with the real figures behind them. Pin up to three states to compare them side by side.
+- **Robustness check.** Nudge the budget, caps, diminishing returns and each lens weight by ±10% and ±20% and see how much the plan moves, and which top states hold up under every lens.
+- **Printable report.** A paper-friendly plan report with settings, totals, the allocation table, the engine's reasoning and numbered source citations. Print it or save it as a PDF.
+- **Command palette.** Press Ctrl/Cmd+K (or `/`) to jump to any state, switch lens, apply a budget preset, toggle an approach or run any action.
+- **Light and dark themes.** Dark is the default. The choice is remembered, and `?theme=light` forces one.
+- **City / County view.** Tract-level planning for supported jurisdictions, with a searchable picker, a zoomable map, a sortable tract table, scenario compare and a council brief (see [docs/CITY_VIEW.md](docs/CITY_VIEW.md)).
 - **Citations everywhere.** Every number links back to its source. Missing data stays `null` and is never estimated.
 
 ## Lineage: built on Lepus Analytics
