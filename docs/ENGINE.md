@@ -73,6 +73,10 @@ Other exports:
 * `sensitivity(params, field, deltas)`: re-runs the allocator with `field` scaled by `(1+delta)`. `field` is `budget`, `maxSharePerState`, `maxSharePerIntervention`, `alpha` or `weights.<component>`.
 * `scoreNeed`, `scoreNeedDetailed`, `needComponents`, `LENSES`, `COMPONENTS`, `COMPONENT_LABELS`, `ENGINE_DEFAULTS`
 
+### Budget for a goal (`src/engine/goal.js`)
+
+`budgetForGoal(params, { metric, target })` returns the smallest budget whose optimized plan reaches `target` on `metric` (`peopleHoused`, `totalUnits` or `shortageClosedPct`), with every other setting held fixed. It bisects on log(budget) using 300 chunks per run for speed, rounds up to three significant digits, and re-checks the answer at full resolution. If even the largest budget searched (default $10T) cannot reach the target, because each state's shortage, the share caps or the exclusions bind, it returns `{ reachable: false, maxAchievable }`. The UI calls this "What would it take?".
+
 ## 5. Development finance (`finance.js`, ported from Lepus Analytics underwriting)
 
 `monthlyPayment`, `loanBalance` and `irr` (bisection on NPV) are straight ports of the Lepus Analytics underwriting model. `makeSubsidyScreen` follows the design of Lepus's O(1) `makeScreen`: assumptions are fixed once, so each per-unit evaluation takes only a few multiplications.
