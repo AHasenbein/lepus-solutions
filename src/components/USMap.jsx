@@ -20,6 +20,7 @@ import { scaleLinear, scaleQuantile, scaleSqrt } from 'd3-scale'
 import { extent, max } from 'd3-array'
 import { feature, mesh } from 'topojson-client'
 import us from 'us-atlas/states-10m.json'
+import { useTheme } from './theme.js'
 
 const W = 975
 const H = 610
@@ -34,12 +35,36 @@ const STATES = ALL.map((f) => {
 })
   .filter((s) => s.d)
   .sort((a, b) => a.fips.localeCompare(b.fips))
+// Keyboard navigation: the nearest state in an arrow direction, by centroid. Distance across the
+// arrow's axis counts double so Right from Kansas goes to Missouri, not to a far-off diagonal state.
+const DIRS = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }
+function neighborOf(fips, key) {
+  const from = STATES.find((s) => s.fips === fips)
+  const dir = DIRS[key]
+  if (!from || !dir) return null
+  const [fx, fy] = from.centroid
+  let best = null
+  let bestScore = Infinity
+  for (const s of STATES) {
+    if (s.fips === fips) continue
+    const dx = s.centroid[0] - fx
+    const dy = s.centroid[1] - fy
+    const along = dx * dir[0] + dy * dir[1]
+    if (along <= 0) continue
+    const across = Math.abs(dx * dir[1] - dy * dir[0])
+    const score = along + 2 * across
+    if (score < bestScore) { bestScore = score; best = s.fips }
+  }
+  return best
+}
 const BORDERS = pathGen(mesh(us, us.objects.states, (a, b) => a !== b))
 const NATION = pathGen(mesh(us, us.objects.states, (a, b) => a === b))
 
 const SCHEMES = {
   // Dark Lepus Analytics look: zinc-800 -> indigo-900 -> indigo-400 -> indigo-200
   indigo: ['#27272a', '#312e81', '#818cf8', '#c7d2fe'],
+  // Light theme counterpart: zinc-100 -> indigo-200 -> indigo-500 -> indigo-900 (darker = more)
+  indigoLight: ['#f4f4f5', '#c7d2fe', '#6366f1', '#312e81'],
   // slate-100 -> teal-100 -> teal-800
   teal: ['#f1f5f9', '#ccfbf1', '#5eead4', '#14b8a6', '#0d9488', '#115e59'],
   // slate-100 -> amber-100 -> amber-800
@@ -81,6 +106,11 @@ export default function USMap({
   const shadowId = `shadow-${uid}`
   const wrapRef = useRef(null)
   const [hover, setHover] = useState(null) // { fips, x, y }
+  // Roving tabindex: one state is in the tab order; arrow keys move between states.
+  const [focusFips, setFocusFips] = useState(null)
+  const [kbFocus, setKbFocus] = useState(null)
+  const pathRefs = useRef({})
+  const theme = useTheme()
 
   const safeValues = values ?? EMPTY
   const safeNames = names ?? EMPTY
@@ -89,7 +119,8 @@ export default function USMap({
   const { colorOf, legend } = useMemo(() => {
     const nums = STATES.map((s) => safeValues[s.fips]).filter(isNum)
     if (!nums.length) return { colorOf: () => null, legend: null }
-    const stops = SCHEMES[colorScheme] ?? SCHEMES.indigo
+    const scheme = colorScheme === 'indigo' && theme === 'light' ? 'indigoLight' : colorScheme
+    const stops = SCHEMES[scheme] ?? SCHEMES.indigo
     const interp = interpolateStops(stops)
     const n = Math.max(2, Math.min(9, buckets | 0))
     const range = Array.from({ length: n }, (_, i) => interp(i / (n - 1)))
@@ -103,7 +134,7 @@ export default function USMap({
     const used = [...new Set(nums.map((v) => q(v)))]
     const colors = range.filter((c) => used.includes(c))
     return { colorOf: (v) => q(v), legend: { colors, lo, hi } }
-  }, [safeValues, colorScheme, buckets])
+  }, [safeValues, colorScheme, buckets, theme])
 
   const markerScale = useMemo(() => {
     if (!markers) return null
@@ -134,7 +165,14 @@ export default function USMap({
     setHover({ fips, x: r.left + r.width / 2 - box.left, y: r.top + r.height / 2 - box.top, w: box.width })
   }
 
+  const tabStop = [focusFips, selectedFips].find((f) => f && STATES.some((s) => s.fips === f)) ?? STATES[0]?.fips
+  const moveFocus = (fips) => {
+    if (!fips) return
+    setFocusFips(fips)
+    pathRefs.current[fips]?.focus()
+  }
   const hovered = hover ? STATES.find((s) => s.fips === hover.fips) : null
+  const focused = kbFocus ? STATES.find((s) => s.fips === kbFocus) : null
   const selected = selectedFips ? STATES.find((s) => s.fips === selectedFips) : null
   const tipLeft = hover && hover.x > hover.w * 0.6
 
@@ -151,11 +189,11 @@ export default function USMap({
         >
           <defs>
             <pattern id={hatchId} width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-              <rect width="6" height="6" fill="#18181b" />
-              <line x1="0" y1="0" x2="0" y2="6" stroke="#3f3f46" strokeWidth="2" />
+              <rect width="6" height="6" style={{ fill: 'var(--map-hatch-bg)' }} />
+              <line x1="0" y1="0" x2="0" y2="6" style={{ stroke: 'var(--map-hatch-line)' }} strokeWidth="2" />
             </pattern>
             <filter id={shadowId} x="-20%" y="-20%" width="140%" height="140%">
-              <feDropShadow dx="0" dy="3" stdDeviation="4" floodColor="#000000" floodOpacity="0.6" />
+              <feDropShadow dx="0" dy="3" stdDeviation="4" style={{ floodColor: 'var(--map-shadow)' }} />
             </filter>
           </defs>
 
@@ -201,14 +239,14 @@ export default function USMap({
             })}
           </g>
 
-          <path d={BORDERS} fill="none" stroke="#09090b" strokeWidth="0.9" strokeLinejoin="round" pointerEvents="none" />
-          <path d={NATION} fill="none" stroke="#3f3f46" strokeWidth="0.8" strokeLinejoin="round" pointerEvents="none" />
+          <path d={BORDERS} fill="none" style={{ stroke: 'var(--map-border)' }} strokeWidth="0.9" strokeLinejoin="round" pointerEvents="none" />
+          <path d={NATION} fill="none" style={{ stroke: 'var(--map-outline)' }} strokeWidth="0.8" strokeLinejoin="round" pointerEvents="none" />
 
           {hovered && hovered.fips !== selectedFips && (
             <path
               d={hovered.d}
               fill="none"
-              stroke="#a5b4fc"
+              style={{ stroke: 'var(--map-hover)' }}
               strokeWidth="1.75"
               strokeLinejoin="round"
               filter={`url(#${shadowId})`}
@@ -216,7 +254,7 @@ export default function USMap({
             />
           )}
           {selected && (
-            <path d={selected.d} fill="none" stroke="#fafafa" strokeWidth="2.75" strokeLinejoin="round" pointerEvents="none" />
+            <path d={selected.d} fill="none" style={{ stroke: 'var(--map-selected)' }} strokeWidth="2.75" strokeLinejoin="round" pointerEvents="none" />
           )}
 
           {markerScale && (
@@ -231,11 +269,9 @@ export default function USMap({
                     key={s.fips}
                     cx={cx}
                     cy={cy}
-                    fill="#34d399"
                     fillOpacity="0.18"
-                    stroke="#34d399"
                     strokeWidth="1.25"
-                    style={{ r, transition: 'r 600ms cubic-bezier(.2,.8,.2,1)' }}
+                    style={{ r, fill: 'var(--chart-good)', stroke: 'var(--chart-good)', transition: 'r 600ms cubic-bezier(.2,.8,.2,1)' }}
                   />
                 )
               })}
@@ -303,13 +339,13 @@ function Legend({ legend, label, formatValue, secondaryLabel, markers }) {
         {markers && (
           <span className="flex items-center gap-1.5">
             <svg width="14" height="14" aria-hidden="true">
-              <circle cx="7" cy="7" r="6" fill="#34d399" fillOpacity="0.18" stroke="#34d399" strokeWidth="1.25" />
+              <circle cx="7" cy="7" r="6" fillOpacity="0.18" strokeWidth="1.25" style={{ fill: 'var(--chart-good)', stroke: 'var(--chart-good)' }} />
             </svg>
             {markers}
           </span>
         )}
         <span className="flex items-center gap-1.5">
-          <span className="inline-block h-3 w-4 rounded-sm ring-1 ring-zinc-700" style={{ background: 'repeating-linear-gradient(45deg,#18181b 0 3px,#3f3f46 3px 5px)' }} />
+          <span className="inline-block h-3 w-4 rounded-sm ring-1 ring-zinc-700" style={{ background: 'repeating-linear-gradient(45deg,var(--map-hatch-bg) 0 3px,var(--map-hatch-line) 3px 5px)' }} />
           No data
         </span>
       </div>
