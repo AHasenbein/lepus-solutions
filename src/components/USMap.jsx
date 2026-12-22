@@ -178,6 +178,7 @@ export default function USMap({
 
   return (
     <div className="w-full">
+      <p id={`${uid}-help`} className="sr-only">Tab into the map, then use the arrow keys to move between states. Enter or Space selects a state, Escape clears the selection.</p>
       <div ref={wrapRef} className="relative w-full select-none">
         <svg
           viewBox={`0 0 ${W} ${H}`}
@@ -185,6 +186,7 @@ export default function USMap({
           style={height ? { maxHeight: height } : undefined}
           role="group"
           aria-label={legendLabel ? `US map: ${legendLabel}` : 'US map'}
+          aria-describedby={`${uid}-help`}
           onMouseLeave={() => setHover(null)}
         >
           <defs>
@@ -262,6 +264,10 @@ export default function USMap({
           )}
           {selected && (
             <path d={selected.d} fill="none" style={{ stroke: 'var(--map-selected)' }} strokeWidth="2.75" strokeLinejoin="round" pointerEvents="none" />
+          )}
+          {/* Keyboard focus ring: dashed so it reads differently from hover and selection. */}
+          {focused && (
+            <path d={focused.d} fill="none" style={{ stroke: 'var(--color-indigo-400, #818cf8)' }} strokeWidth="3" strokeDasharray="6 3" strokeLinejoin="round" pointerEvents="none" />
           )}
 
           {markerScale && (

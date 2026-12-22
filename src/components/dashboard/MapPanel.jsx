@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import USMap from '../USMap.jsx'
 import { COMPONENT_LABELS } from '../../engine/allocate.js'
 import { Badge, Button, Card, CardHeader } from '../ui.jsx'
@@ -13,6 +14,7 @@ export const METRICS = [
 ]
 
 export function MapPanel({ states, result, metric, onMetric, selected, onSelect }) {
+  const [asTable, setAsTable] = useState(false)
   const m = METRICS.find((x) => x.key === metric) ?? METRICS[0]
   const values = {}
   for (const s of Object.values(states)) {
@@ -23,7 +25,19 @@ export function MapPanel({ states, result, metric, onMetric, selected, onSelect 
   const names = Object.fromEntries(Object.values(states).map((s) => [s.fips, s.name]))
   return (
     <Card className="overflow-clip" data-tour="map">
-      <CardHeader title="Where the money goes" subtitle="Circles show units funded. Click a state for its detail." />
+      <CardHeader
+        title="Where the money goes"
+        subtitle={asTable ? 'Every state for the selected metric. Click a row for its detail.' : 'Circles show units funded. Click a state for its detail.'}
+        action={(
+          <div role="group" aria-label="Map display" className="inline-flex flex-none rounded-lg bg-zinc-950/60 p-0.5 ring-1 ring-inset ring-zinc-800">
+            {[[false, 'Map'], [true, 'Table']].map(([v, label]) => (
+              <button key={label} type="button" aria-pressed={asTable === v} onClick={() => setAsTable(v)} className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${asTable === v ? 'bg-zinc-800 text-zinc-50' : 'text-zinc-400 hover:text-zinc-200'}`}>
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+      />
       <div className="flex flex-wrap gap-1.5 border-b border-zinc-800 px-5 py-3">
         {METRICS.map((x) => (
           <button
@@ -38,9 +52,61 @@ export function MapPanel({ states, result, metric, onMetric, selected, onSelect 
         ))}
       </div>
       <div className="p-4">
-        <USMap values={values} selectedFips={selected} onSelect={onSelect} formatValue={m.fmt} legendLabel={m.label} markers={markers} names={names} />
+        {asTable
+          ? <MetricTable states={states} values={values} markers={markers} metric={m} selected={selected} onSelect={onSelect} />
+          : <USMap values={values} selectedFips={selected} onSelect={onSelect} formatValue={m.fmt} legendLabel={m.label} markers={markers} names={names} />}
       </div>
     </Card>
+  )
+}
+
+/** Text alternative to the choropleth: every state, the current metric, its rank and units funded. */
+function MetricTable({ states, values, markers, metric, selected, onSelect }) {
+  const [sort, setSort] = useState({ key: 'value', dir: -1 })
+  const byValue = Object.values(states)
+    .filter((s) => values[s.fips] != null)
+    .sort((a, b) => values[b.fips] - values[a.fips])
+  const rankOf = Object.fromEntries(byValue.map((s, i) => [s.fips, i + 1]))
+  const rows = Object.values(states).map((s) => ({ fips: s.fips, name: s.name, value: values[s.fips] ?? null, rank: rankOf[s.fips] ?? null, units: markers[s.fips] ?? null }))
+  const sorted = [...rows].sort((a, b) => {
+    const x = a[sort.key]
+    const y = b[sort.key]
+    if (x == null && y == null) return 0
+    if (x == null) return 1
+    if (y == null) return -1
+    return (typeof x === 'string' ? x.localeCompare(y) : x - y) * sort.dir
+  })
+  const cols = [['rank', 'Rank', true], ['name', 'State', false], ['value', metric.label, true], ['units', 'Units funded', true]]
+  const click = (k) => setSort((s) => (s.key === k ? { key: k, dir: -s.dir } : { key: k, dir: k === 'name' || k === 'rank' ? 1 : -1 }))
+  return (
+    <div className="max-h-[460px] overflow-auto rounded-lg ring-1 ring-inset ring-zinc-800" tabIndex={0} role="region" aria-label={`${metric.label} by state (table, scrolls)`}>
+      <table className="w-full min-w-[420px] text-sm">
+        <caption className="sr-only">{metric.label} for all {rows.length} states. Rank 1 is the highest value. Column headers sort the table.</caption>
+        <thead className="sticky top-0 bg-zinc-900 text-xs text-zinc-400">
+          <tr>
+            {cols.map(([k, label, num]) => (
+              <th key={k} scope="col" aria-sort={sort.key === k ? (sort.dir > 0 ? 'ascending' : 'descending') : 'none'} className={`px-3 py-2 font-medium ${num ? 'text-right' : 'text-left'}`}>
+                <button type="button" onClick={() => click(k)} className="rounded hover:text-zinc-200">
+                  {label}{sort.key === k ? (sort.dir > 0 ? ' ↑' : ' ↓') : ''}
+                </button>
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-zinc-800/70">
+          {sorted.map((r) => (
+            <tr key={r.fips} className={selected === r.fips ? 'bg-indigo-500/10' : 'hover:bg-zinc-800/50'}>
+              <td className="tabular px-3 py-1.5 text-right text-zinc-400">{r.rank ?? 'n/a'}</td>
+              <th scope="row" className="px-3 py-1.5 text-left font-normal">
+                <button type="button" onClick={() => onSelect(r.fips)} aria-pressed={selected === r.fips} className="rounded text-zinc-100 hover:text-indigo-200">{r.name}</button>
+              </th>
+              <td className={`tabular px-3 py-1.5 text-right ${r.value == null ? 'text-zinc-500' : 'text-zinc-200'}`}>{r.value == null ? 'no data' : metric.fmt(r.value)}</td>
+              <td className="tabular px-3 py-1.5 text-right text-zinc-300">{r.units == null ? '—' : fmtNum(r.units)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
