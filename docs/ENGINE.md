@@ -69,7 +69,7 @@ Other exports:
 
 * `compareLenses(params)` returns `{ balanced, budget, community }`, one full result per lens, each with `lens` and `lensLabel`
 * `naiveBaseline(params)`: dollars split by population, then evenly across enabled interventions, capped at shortage. It has the same result shape.
-* `efficiencyGain(result, baseline)` returns `{ extraUnits, extraPeopleHoused, pct }`
+* `efficiencyGain(result, baseline)` returns `{ extraUnits, extraPeopleHoused, pct }`. It compares `exactUnits` / `exactPeopleHoused` (unrounded dollars ÷ cost per unit, carried on every result) rather than the floored `totalUnits`, because the baseline spreads money thinly and flooring each state-by-approach cell to whole units would overstate the optimizer's advantage at small budgets.
 * `sensitivity(params, field, deltas)`: re-runs the allocator with `field` scaled by `(1+delta)`. `field` is `budget`, `maxSharePerState`, `maxSharePerIntervention`, `alpha` or `weights.<component>`.
 * `scoreNeed`, `scoreNeedDetailed`, `needComponents`, `LENSES`, `COMPONENTS`, `COMPONENT_LABELS`, `ENGINE_DEFAULTS`
 

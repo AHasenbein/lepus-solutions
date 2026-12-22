@@ -228,6 +228,10 @@ function buildResult(ctx, dollars, extraNotes = []) {
   let totalSpent = 0
   let totalUnits = 0
   let peopleHoused = 0
+  // Unrounded units (dollars / cost), used only for fair plan-vs-baseline comparisons: flooring
+  // each (state, intervention) cell penalizes plans that spread money thinly.
+  let exactUnits = 0
+  let exactPeople = 0
   let shortageSum = 0
   const nullMonths = new Set()
   const deliveries = []
@@ -244,6 +248,7 @@ function buildResult(ctx, dollars, extraNotes = []) {
       const bi = byIntervention[iv.id]
       bi.dollars += d; bi.units += units; bi.peopleHoused += people
       totalSpent += d; totalUnits += units; peopleHoused += people
+      exactUnits += d / x.costs[ii]; exactPeople += (d / x.costs[ii]) * x.hhSize
       if (fin(iv.monthsToOccupancy)) deliveries.push([iv.monthsToOccupancy, units])
       else nullMonths.add(iv.name ?? iv.id)
     })
@@ -264,6 +269,8 @@ function buildResult(ctx, dollars, extraNotes = []) {
     totalSpent,
     totalUnits,
     peopleHoused,
+    exactUnits,
+    exactPeopleHoused: exactPeople,
     avgCostPerUnit: totalUnits ? totalSpent / totalUnits : null,
     shortageClosedPct: shortageSum > 0 ? (totalUnits / shortageSum) * 100 : null,
     allocations,
@@ -467,9 +474,14 @@ export function naiveBaseline(params) {
  * @returns {{ extraUnits: number, extraPeopleHoused: number, pct: number|null }} pct = extra people housed as % of baseline
  */
 export function efficiencyGain(result, baseline) {
-  const extraUnits = result.totalUnits - baseline.totalUnits
-  const extraPeopleHoused = result.peopleHoused - baseline.peopleHoused
-  return { extraUnits, extraPeopleHoused, pct: baseline.peopleHoused > 0 ? (extraPeopleHoused / baseline.peopleHoused) * 100 : null }
+  // Compare unrounded units when both results carry them: the baseline spreads money thinly, so
+  // flooring each cell to whole units would overstate the optimizer's advantage at small budgets.
+  const exact = fin(result.exactUnits) && fin(baseline.exactUnits)
+  const u = (r) => (exact ? r.exactUnits : r.totalUnits)
+  const p = (r) => (exact ? r.exactPeopleHoused : r.peopleHoused)
+  const extraUnits = Math.round(u(result) - u(baseline))
+  const extraPeopleHoused = Math.round(p(result) - p(baseline))
+  return { extraUnits, extraPeopleHoused, pct: p(baseline) > 0 ? ((p(result) - p(baseline)) / p(baseline)) * 100 : null }
 }
 
 /**

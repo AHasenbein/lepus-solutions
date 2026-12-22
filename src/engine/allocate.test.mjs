@@ -176,3 +176,14 @@ test('minSharePerIntervention reserves a floor without breaking caps', () => {
   for (const b of Object.values(r.byState)) assert.ok(b.dollars <= p.budget * 0.25 + 1)
   assert.ok(r.explanation.some((e) => e.includes('policy floor')))
 })
+
+test('efficiency gain compares unrounded units, so thin baseline spreads are not penalized by flooring', () => {
+  const p = base({ budget: 5e7, alpha: 200 })
+  const r = allocateBudget(p)
+  const b = naiveBaseline(p)
+  assert.ok(b.exactUnits >= b.totalUnits && r.exactUnits >= r.totalUnits)
+  const g = efficiencyGain(r, b)
+  assert.equal(g.extraUnits, Math.round(r.exactUnits - b.exactUnits))
+  // The rounded comparison overstates the gain at small budgets.
+  assert.ok(g.extraUnits < r.totalUnits - b.totalUnits)
+})
