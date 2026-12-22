@@ -14,8 +14,31 @@ import CityView from './components/city/CityView.jsx'
 | --- | --- | --- |
 | `interventions` | `src/data/interventions.json` | Either the array or the whole `{ meta, interventions }` object |
 | `initialCityId` | `'48453'` | Falls back to the first entry in `cities/index.json` if it's missing |
+| `initialHash` | live `location.hash` | The hash the page opened with. App.jsx passes it because the view is lazy-loaded after App's first hash write, which drops the city keys. Used only when it carries city keys. |
 
 The component renders its own dark `bg-zinc-950` shell, so it can be mounted under any app chrome. It does not import `ui.jsx`.
+
+## Files
+
+| File | Role |
+| --- | --- |
+| `CityView.jsx` | State, engine run, layout |
+| `CityPicker.jsx` | Searchable jurisdiction combobox (type a city, county, state or FIPS; arrows, Enter, Esc) |
+| `TractMap.jsx` | Choropleth with zoom/pan (buttons, double-click, drag; `+`/`−`/arrows/`0` when focused), zoom to selected tract, finder highlight, hover outline |
+| `TractDetail.jsx` | Selected tract: ACS fields with "× median" context against the jurisdiction's median tract, allocation by type |
+| `TractTable.jsx` | Ranked tracts: sortable columns, filter, funded/all toggle, CSV export |
+| `ApprovalQueue.jsx`, `ComparePanel.jsx` | Approve/reject queue (with approve all / restore all) and A/B compare |
+| `primitives.jsx` | Local UI primitives, null-safe formatters, `useJson` (with retry) |
+| `helpers.js`, `scenario.js`, `adapter.js`, `geo.js` | Pure logic, tested in `src/engine/city.test.mjs` |
+
+## Layout
+
+- On wide screens the levers column is sticky beside the results, so you can move a slider and watch the map and KPIs respond.
+- The map is fitted to tracts with people: zero-population tracts (offshore islands, water) are still drawn but don't shrink the frame (`fitFeatures`).
+- Long policy notes (fair-housing rationale, LIHTC penalty) sit in collapsible "Why this matters" disclosures.
+- "Reset levers" appears once any lever differs from the defaults.
+- Phones get a sticky readout (budget, units, tracts funded).
+- Loading shows a skeleton of the page; fetch errors show a "Try again" button.
 
 ## Data
 
@@ -105,13 +128,13 @@ App.jsx owns `b,l,w,x,e,s`. The city view merges its own keys into the hash and 
 | `cx` | excluded tract GEOIDs |
 | `ca=1` | avoid LIHTC concentration |
 
-The write is deferred with `setTimeout(0)` so it lands after App's own `replaceState`. When the city view unmounts, its keys are removed.
+The write is deferred with `setTimeout(0)` so it lands after App's own `replaceState`. When the city view unmounts, its keys are removed. The initial read uses the `initialHash` prop (see Mounting), so links still restore with the lazy-loaded view.
 
 ## Engine feature detection
 
 The view imports `* as engine`, so it works with both the stub and the real optimizer.
 
-- If `naiveBaseline` exists, it's used for the "vs. population split" stat, along with `efficiencyGain` when present.
+- If `naiveBaseline` exists, it's used for the "vs. population split" stat. Its units are counted **unrounded** (`baselineUnrounded`: dollars ÷ national cost per unit, which is how the engine prices tracts, since they have no cost index). A population split spreads dollars so thin at tract scale that most (tract, type) cells buy less than one whole unit and would round to zero, overstating the optimizer's gain. The unrounded count favors the baseline, so the stat is conservative. `efficiencyGain` is used only if the unrounded count can't be computed.
 - Otherwise, the same dollars actually spent are split by tract population at the first enabled intervention's cost.
 - `explanation[]` is rendered under "Why this plan".
 
