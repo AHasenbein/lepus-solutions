@@ -55,6 +55,11 @@ export default function HowToBuildCharts({ mix, timeline }) {
             <div className="flex h-full items-center justify-center text-xs text-zinc-400">No timeline data</div>
           )}
         </div>
+        {timeline.missing?.length > 0 && (
+          <p className="mt-2 text-[11px] leading-snug text-zinc-400">
+            Not shown: {timeline.missing.map((m) => `${m.name} (${fmtNum(m.units)} units)`).join(', ')}. No cited months-to-occupancy figure exists for {timeline.missing.length === 1 ? 'it' : 'them'}, so the chart leaves {timeline.missing.length === 1 ? 'it' : 'them'} out rather than guess.
+          </p>
+        )}
       </div>
     </>
   )

@@ -6,6 +6,7 @@ import * as engine from './engine/allocate.js'
 import { SCENARIO_LIMITS, readScenarioHash, writeScenarioHash } from './engine/scenario.js'
 import { Button, Logo, PoweredBy, PlaceholderBanner, Skeleton, ThemeToggle } from './components/ui.jsx'
 import { BudgetControl, Hero, LensPicker, RangeField } from './components/dashboard/Controls.jsx'
+import { GoalSolver } from './components/dashboard/GoalSolver.jsx'
 import { Approvals, RankTable } from './components/dashboard/Tables.jsx'
 import { MapPanel, StateDetail } from './components/dashboard/MapPanel.jsx'
 import { Robustness } from './components/dashboard/Robustness.jsx'
@@ -16,6 +17,7 @@ import { fmtMoney, fmtNum } from './components/dashboard/format.js'
 import { useTourSeen } from './components/dashboard/tourSeen.js'
 import { useResultDelta } from './components/dashboard/useDelta.js'
 import { SectionNav } from './components/dashboard/SectionNav.jsx'
+import { SectionHeading } from './components/dashboard/SectionHeading.jsx'
 import { Scenarios } from './components/dashboard/Scenarios.jsx'
 import { useHistory } from './components/dashboard/useHistory.js'
 import { HowItWorks, ImpactStrip } from './components/dashboard/Impact.jsx'
@@ -41,11 +43,12 @@ const AILensInsight = planAI('AILensInsight')
 const REPO = 'https://github.com/AHasenbein/lepus-solutions'
 const SECTIONS = [
   { id: 'plan', label: 'Budget & lens' },
-  { id: 'ai', label: 'AI assist' },
   { id: 'map', label: 'Map' },
   { id: 'build', label: 'How to build' },
-  { id: 'compare', label: 'Compare' },
+  { id: 'compare', label: 'Stress-test' },
+  { id: 'ai', label: 'AI analyst' },
   { id: 'rankings', label: 'Rankings' },
+  { id: 'method', label: 'How it works' },
 ]
 const { LENSES, allocateBudget } = engine
 // Optional engine exports, looked up by string so the stub engine still builds.
@@ -156,7 +159,7 @@ export default function App() {
 
   const approvalRows = Object.entries(result?.byState ?? {})
     .filter(([, b]) => b.dollars > 0)
-    .sort((a, b) => b[1].dollars - a[1].dollars)
+    .sort((a, b) => a[1].rank - b[1].rank) // engine rank already breaks dollar ties by need
     .slice(0, 8)
     .map(([fips, b]) => ({ fips, ...b }))
 
@@ -279,8 +282,6 @@ export default function App() {
       ) : (
       <main className="mx-auto w-full max-w-7xl flex-grow space-y-6 px-4 py-8 sm:px-6">
         <Hero result={result} gain={gain} lensLabel={lensLabel} delta={delta} onTour={() => setTourOpen(true)} tourSeen={tourSeen} />
-        <ImpactStrip result={result} states={STATES} sources={SOURCES} fieldSources={FIELD_SOURCES} presets={budgetPresets} budget={budget} />
-        <HowItWorks sources={SOURCES} />
 
         <Scenarios
           scenario={scenario}
@@ -294,10 +295,19 @@ export default function App() {
           newBuildId={NEW_BUILD_ID}
           currentResult={result}
         />
-        <div id="plan" className="grid scroll-mt-24 gap-6 lg:grid-cols-2">
-          <div className="space-y-4">
-            <BudgetControl budget={budget} onChange={setBudget} presets={budgetPresets} />
-            <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 px-5 py-4">
+        <section id="plan" aria-labelledby="plan-title" className="scroll-mt-24 space-y-4">
+        <SectionHeading id="plan-title" step="1" title="Set the budget and priorities">Choose how much to spend and whose priorities to weigh. Every change re-runs the optimizer instantly.</SectionHeading>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <BudgetControl budget={budget} onChange={setBudget} presets={budgetPresets} />
+          <LensPicker lenses={LENSES} lensKey={lensKey} onLens={pickLens} weights={weights} onWeights={setCustomWeights} custom={!!customWeights} />
+        </div>
+        <div className="grid gap-6 lg:grid-cols-3">
+          <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 px-5 py-4 lg:col-span-2">
+            <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 className="text-sm font-semibold text-zinc-100">Policy levers</h3>
+              <p className="text-xs text-zinc-400">Model assumptions and policy choices, not data.</p>
+            </div>
+            <div className="grid gap-x-8 gap-y-5 md:grid-cols-2">
               <RangeField
                 id="spread"
                 label="Diminishing returns (absorption capacity)"
@@ -306,50 +316,42 @@ export default function App() {
                 max={SCENARIO_LIMITS.spread.max}
                 step={10}
                 onChange={setSpread}
-                hint="Model assumption, not data. Higher values spread money across more states as each state's capacity to build fills; 0 puts money purely where need per dollar is highest."
+                hint="Higher values spread money across more states as each state's capacity to build fills; 0 puts money purely where need per dollar is highest."
               />
-              <div className="mt-4">
-                <RangeField
-                  id="state-cap"
-                  label="Maximum share for any one state"
-                  value={stateCap}
-                  min={SCENARIO_LIMITS.stateCap.min}
-                  max={SCENARIO_LIMITS.stateCap.max}
-                  step={5}
-                  onChange={setStateCap}
-                  format={(v) => `${v}%`}
-                  hint="Policy choice, not data. Lower values spread the budget across more states; 100% removes the cap."
-                />
-              </div>
+              <RangeField
+                id="state-cap"
+                label="Maximum share for any one state"
+                value={stateCap}
+                min={SCENARIO_LIMITS.stateCap.min}
+                max={SCENARIO_LIMITS.stateCap.max}
+                step={5}
+                onChange={setStateCap}
+                format={(v) => `${v}%`}
+                hint="Lower values spread the budget across more states; 100% removes the cap."
+              />
               {enabled.includes(NEW_BUILD_ID) && (
-                <div className="mt-4">
-                  <RangeField
-                    id="new-build-floor"
-                    label="Minimum share for new construction (new supply)"
-                    value={newBuild}
-                    min={SCENARIO_LIMITS.newBuild.min}
-                    max={SCENARIO_LIMITS.newBuild.max}
-                    step={5}
-                    onChange={setNewBuild}
-                    format={(v) => `${v}%`}
-                    hint="Policy choice, not data. Rehab and conversion cost less per unit, so with no floor the optimizer funds no new construction, even though only new construction adds homes to the supply."
-                  />
-                </div>
+                <RangeField
+                  id="new-build-floor"
+                  label="Minimum share for new construction (new supply)"
+                  value={newBuild}
+                  min={SCENARIO_LIMITS.newBuild.min}
+                  max={SCENARIO_LIMITS.newBuild.max}
+                  step={5}
+                  onChange={setNewBuild}
+                  format={(v) => `${v}%`}
+                  hint="Rehab and conversion cost less per unit, so with no floor the optimizer funds no new construction, even though only new construction adds homes to the supply."
+                />
               )}
             </div>
           </div>
-          <LensPicker lenses={LENSES} lensKey={lensKey} onLens={pickLens} weights={weights} onWeights={setCustomWeights} custom={!!customWeights} />
+          <GoalSolver params={params} budget={budget} onApplyBudget={setBudget} />
         </div>
+        </section>
 
-        <div id="ai" className="grid scroll-mt-24 gap-6 lg:grid-cols-2">
-          <Suspense fallback={<><Skeleton label="Loading AI goal tool" /><Skeleton label="Loading AI plan brief" /></>}>
-            <AIGoalToPlan lenses={LENSES} onApply={applyGoal} />
-            <AIPlanBrief context={aiContext} />
-          </Suspense>
-        </div>
-
-        <div id="map" className="grid scroll-mt-24 gap-6 lg:grid-cols-3">
-          <div className="lg:col-span-2">
+        <section id="map" aria-labelledby="map-title" className="scroll-mt-24 space-y-4">
+        <SectionHeading id="map-title" step="2" title="See where the money goes">Click any state for its numbers, why the optimizer scored it that way, and the source behind each figure.</SectionHeading>
+        <div className="grid items-start gap-6 lg:grid-cols-3">
+          <div className="lg:sticky lg:top-24 lg:col-span-2">
             <MapPanel states={STATES} result={result} metric={metric} onMetric={setMetric} selected={selected} onSelect={setSelected} />
           </div>
           <StateDetail
@@ -370,30 +372,55 @@ export default function App() {
           />
         </div>
         {selected && <Suspense fallback={null}><AIStateInsight context={aiContext} /></Suspense>}
+        <ImpactStrip result={result} states={STATES} sources={SOURCES} fieldSources={FIELD_SOURCES} presets={budgetPresets} budget={budget} />
+        </section>
 
-        <div id="build" className="grid scroll-mt-24 gap-6 lg:grid-cols-3">
+        <section id="build" aria-labelledby="build-title" className="scroll-mt-24 space-y-4">
+        <SectionHeading id="build-title" step="3" title="Decide how to build, then approve">Turn building approaches on or off and review the top recommendations. Rejecting a state reallocates its money live.</SectionHeading>
+        <div className="grid items-start gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <HowToBuild interventions={INTERVENTIONS} enabled={enabled} onToggle={toggleIv} result={result} sources={SOURCES} />
           </div>
-          <Approvals
-            rows={approvalRows}
-            states={STATES}
-            approved={approved}
-            onApprove={(f) => setApproved((a) => [...a, f])}
-            onReject={reject}
-            rejected={excluded}
-            onRestore={restore}
-            onSelect={setSelected}
-          />
+          <div className="lg:sticky lg:top-24">
+            <Approvals
+              rows={approvalRows}
+              states={STATES}
+              approved={approved}
+              onApprove={(f) => setApproved((a) => [...a, f])}
+              onReject={reject}
+              rejected={excluded}
+              onRestore={restore}
+              onSelect={setSelected}
+            />
+          </div>
         </div>
+        </section>
 
-        <div id="compare" aria-hidden="true" className="scroll-mt-24" />
-        <StateCompare pinned={pinned} states={STATES} result={result} onRemove={togglePin} onClear={() => setPinned([])} onSelect={setSelected} />
+        <section id="compare" aria-labelledby="compare-title" className="scroll-mt-24 space-y-4">
+        <SectionHeading id="compare-title" step="4" title="Stress-test the plan">See how stakeholders disagree, compare pinned states side by side, and check whether the plan holds up when assumptions move.</SectionHeading>
         <LensCompare byLens={byLens} states={STATES} activeKey={customWeights ? null : lensKey} />
-        <Robustness params={params} result={result} lenses={LENSES} states={STATES} />
         <Suspense fallback={null}><AILensInsight context={aiContext} /></Suspense>
-        <div id="rankings" aria-hidden="true" className="scroll-mt-24" />
+        <StateCompare pinned={pinned} states={STATES} result={result} onRemove={togglePin} onClear={() => setPinned([])} onSelect={setSelected} />
+        <Robustness params={params} result={result} lenses={LENSES} states={STATES} />
+        </section>
+
+        <section id="ai" aria-labelledby="ai-title" className="scroll-mt-24 space-y-4">
+        <SectionHeading id="ai-title" title="Ask the AI analyst">Optional. Turn a policy goal into settings, or get a plain-language brief built only from the figures on this page. You review everything before it is applied.</SectionHeading>
+        <div className="grid gap-6 lg:grid-cols-2">
+          <Suspense fallback={<><Skeleton label="Loading AI goal tool" /><Skeleton label="Loading AI plan brief" /></>}>
+            <AIGoalToPlan lenses={LENSES} onApply={applyGoal} />
+            <AIPlanBrief context={aiContext} />
+          </Suspense>
+        </div>
+        </section>
+
+        <section id="rankings" aria-label="Full state ranking" className="scroll-mt-24 space-y-4 pt-4">
         <RankTable result={result} states={STATES} excluded={excluded} selected={selected} onSelect={setSelected} />
+        </section>
+
+        <div id="method" className="scroll-mt-24 pt-4">
+          <HowItWorks sources={SOURCES} />
+        </div>
 
         <SectionNav sections={SECTIONS} />
 

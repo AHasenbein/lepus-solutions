@@ -35,7 +35,7 @@ export function GoalSolver({ params, budget, onApplyBudget }) {
       <CardHeader title="What would it take?" subtitle="Find the smallest budget that reaches a goal, under the current lens, caps and approaches." />
       <form className="space-y-3 p-5" onSubmit={(e) => { e.preventDefault(); solve() }}>
         <div className="flex flex-wrap items-end gap-2">
-          <label className="min-w-0 flex-1">
+          <label className="min-w-0 basis-full">
             <span className="text-xs font-medium text-zinc-400">Goal</span>
             <select
               value={metric}
@@ -45,7 +45,7 @@ export function GoalSolver({ params, budget, onApplyBudget }) {
               {Object.entries(GOAL_METRICS).map(([k, g]) => <option key={k} value={k}>{g.label}</option>)}
             </select>
           </label>
-          <label className="w-36">
+          <label className="min-w-0 flex-1">
             <span className="text-xs font-medium text-zinc-400">Target</span>
             <input
               inputMode="decimal"

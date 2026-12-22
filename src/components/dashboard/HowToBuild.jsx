@@ -58,6 +58,8 @@ export function HowToBuild({ interventions, enabled, onToggle, result, sources }
     .map((iv) => ({ id: iv.id, name: iv.short || iv.name, dollars: result?.byIntervention?.[iv.id]?.dollars ?? 0, units: result?.byIntervention?.[iv.id]?.units ?? 0 }))
     .filter((d) => d.dollars > 0 || d.units > 0)
   const timeline = buildTimeline(result, interventions)
+  // Funded approaches with no sourced months-to-occupancy are left out of the timeline; say so.
+  timeline.missing = mix.filter((d) => d.units > 0 && !isNum(interventions.find((i) => i.id === d.id)?.monthsToOccupancy)).map((d) => ({ name: d.name, units: d.units }))
   const numericAssumptions = Object.entries(assumptions).filter(([, v]) => typeof v === 'number')
 
   return (
@@ -95,7 +97,7 @@ export function HowToBuild({ interventions, enabled, onToggle, result, sources }
             <div className="mt-3 rounded-lg border border-zinc-800 bg-zinc-950/60 p-3">
               <div className="mb-2 text-xs font-medium text-zinc-400">Financing assumptions (subsidy gap, ported from Lepus Analytics underwriting)</div>
               <p className="mb-2 text-[11px] text-zinc-400">Rent is set affordable to a household at the target % of the population-weighted mean state median income ({REFERENCE_INCOME != null ? fmtUSD(REFERENCE_INCOME) : 'no data'}, ACS). Fields marked (assumption) have no single authoritative value; edit them.</p>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-2">
                 {numericAssumptions.map(([k, v]) => (
                   <Field key={k} label={`${financeMeta[k]?.label ?? k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}${financeMeta[k]?.assumption ? ' (assumption)' : ''}`}>
                     <input
