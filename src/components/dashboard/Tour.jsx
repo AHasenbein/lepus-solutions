@@ -5,27 +5,7 @@ import { fmtMoney, fmtNum } from './format.js'
 // Styling follows Lepus Analytics' ProductTour accents; every number in the copy
 // is read live from the engine result or the data files.
 
-const SEEN_KEY = 'lepus-solutions:tour-seen'
 const MINUS = '−'
-
-export function useTourSeen() {
-  const [seen, setSeen] = useState(() => {
-    try {
-      return window.localStorage.getItem(SEEN_KEY) === '1'
-    } catch {
-      return false
-    }
-  })
-  const markSeen = useCallback(() => {
-    setSeen(true)
-    try {
-      window.localStorage.setItem(SEEN_KEY, '1')
-    } catch {
-      /* storage unavailable: the flag only lives for this session */
-    }
-  }, [])
-  return [seen, markSeen]
-}
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 

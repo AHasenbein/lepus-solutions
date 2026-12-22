@@ -1,8 +1,10 @@
-import { useState } from 'react'
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { lazy, Suspense, useState } from 'react'
 import { Badge, Card, CardHeader, Field } from '../ui.jsx'
-import { fmtMoney, fmtNum, fmtUSD, isNum, sourceFor } from './format.js'
+import { fmtUSD, isNum, sourceFor } from './format.js'
 import statesData from '../../data/states.json'
+
+// Charts pull in recharts, the largest dependency; load them only when this panel renders.
+const HowToBuildCharts = lazy(() => import('./HowToBuildCharts.jsx'))
 
 // Optional engine module: subsidy-gap math ported from Lepus underwriting. Absent -> {}.
 const financeMods = import.meta.glob('../../engine/finance.js', { eager: true })
@@ -32,9 +34,6 @@ function subsidyFor(iv, assumptions) {
     return null
   }
 }
-
-const AXIS = { stroke: '#52525b', fontSize: 11, tickLine: false, tick: { fill: '#a1a1aa' } }
-const TIP = { contentStyle: { background: '#18181b', border: '1px solid #3f3f46', borderRadius: 8, fontSize: 12 }, labelStyle: { color: '#e4e4e7' } }
 
 /** Cumulative units by month: engine timeline if present, else derived from months-to-occupancy. */
 function buildTimeline(result, interventions) {
@@ -113,51 +112,9 @@ export function HowToBuild({ interventions, enabled, onToggle, result, sources }
           )}
         </div>
         <div className="space-y-5">
-          <div>
-            <div className="mb-2 text-xs font-medium text-zinc-400">Mix: units funded by approach</div>
-            <div className="h-48">
-              {mix.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={mix} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid stroke="#27272a" vertical={false} />
-                    <XAxis dataKey="name" {...AXIS} />
-                    <YAxis {...AXIS} tickFormatter={(v) => fmtNum(v)} width={56} />
-                    <Tooltip {...TIP} cursor={{ fill: 'rgba(129,140,248,0.08)' }} formatter={(v, n, p) => [`${fmtNum(v)} units · ${fmtMoney(p.payload.dollars)}`, 'Funded']} />
-                    <Bar dataKey="units" fill="#818cf8" radius={[4, 4, 0, 0]} />
-                  </BarChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="flex h-full items-center justify-center text-xs text-zinc-400">No units funded</div>
-              )}
-            </div>
-          </div>
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-xs font-medium text-zinc-400">
-              Delivery timeline: cumulative units ready
-              {timeline.derived && <Badge>estimated from months to occupancy</Badge>}
-            </div>
-            <div className="h-48">
-              {timeline.data.length ? (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={timeline.data} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="tl" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#34d399" stopOpacity={0.45} />
-                        <stop offset="100%" stopColor="#34d399" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid stroke="#27272a" vertical={false} />
-                    <XAxis dataKey="month" {...AXIS} tickFormatter={(m) => `${m}mo`} />
-                    <YAxis {...AXIS} tickFormatter={(v) => fmtNum(v)} width={56} />
-                    <Tooltip {...TIP} labelFormatter={(m) => `Month ${m}`} formatter={(v) => [fmtNum(v), 'Units ready']} />
-                    <Area type="stepAfter" dataKey="units" stroke="#34d399" strokeWidth={2} fill="url(#tl)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              ) : (
-                <div className="flex h-full items-center justify-center text-xs text-zinc-400">No timeline data</div>
-              )}
-            </div>
-          </div>
+          <Suspense fallback={<div aria-hidden="true" className="h-[26rem] animate-pulse rounded-lg bg-zinc-800/40" />}>
+            <HowToBuildCharts mix={mix} timeline={timeline} />
+          </Suspense>
         </div>
       </div>
     </Card>

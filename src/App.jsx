@@ -1,24 +1,52 @@
-import { useDeferredValue, useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useCallback, useDeferredValue, useEffect, useMemo, useState } from 'react'
 import statesData from './data/states.json'
 import interventionsData from './data/interventions.json'
 import budgetPresets from './data/budgetPresets.json'
 import * as engine from './engine/allocate.js'
 import { SCENARIO_LIMITS, readScenarioHash, writeScenarioHash } from './engine/scenario.js'
-import { Button, Logo, PoweredBy, PlaceholderBanner } from './components/ui.jsx'
+import { Button, Logo, PoweredBy, PlaceholderBanner, Skeleton, ThemeToggle } from './components/ui.jsx'
 import { BudgetControl, Hero, LensPicker, RangeField } from './components/dashboard/Controls.jsx'
 import { Approvals, RankTable } from './components/dashboard/Tables.jsx'
 import { MapPanel, StateDetail } from './components/dashboard/MapPanel.jsx'
+import { Robustness } from './components/dashboard/Robustness.jsx'
+import { StateCompare } from './components/dashboard/StateCompare.jsx'
 import { HowToBuild } from './components/dashboard/HowToBuild.jsx'
-import CityView from './components/city/CityView.jsx'
-import { LensCompare, SourcesModal, exportPlan } from './components/dashboard/Extras.jsx'
+import { LensCompare, exportPlan } from './components/dashboard/Extras.jsx'
 import { fmtMoney, fmtNum } from './components/dashboard/format.js'
-import { Tour, useTourSeen } from './components/dashboard/Tour.jsx'
+import { useTourSeen } from './components/dashboard/tourSeen.js'
 import { useResultDelta } from './components/dashboard/useDelta.js'
+import { SectionNav } from './components/dashboard/SectionNav.jsx'
+import { Scenarios } from './components/dashboard/Scenarios.jsx'
+import { useHistory } from './components/dashboard/useHistory.js'
 import { HowItWorks, ImpactStrip } from './components/dashboard/Impact.jsx'
-import Assistant from './ai/Assistant.jsx'
-import { AIGoalToPlan, AILensInsight, AIPlanBrief, AIStateInsight } from './ai/PlanAI.jsx'
+import CommandPalette, { PaletteButton } from './components/CommandPalette.jsx'
+import { HeaderActions } from './components/HeaderActions.jsx'
+
+// Code-split: panels that are off the first screen, opened on demand, or only useful with AI
+// load as separate chunks so the first paint ships less JavaScript.
+const CityView = lazy(() => import('./components/city/CityView.jsx'))
+// The city view loads after App's first hash write, which drops the city (c*) keys; keep the
+// page's original hash so a shared city link still restores its scenario.
+const INITIAL_HASH = typeof window !== 'undefined' ? window.location.hash : ''
+const SourcesModal = lazy(() => import('./components/dashboard/SourcesModal.jsx'))
+const Tour = lazy(() => import('./components/dashboard/Tour.jsx').then((m) => ({ default: m.Tour })))
+const Report = lazy(() => import('./components/dashboard/Report.jsx'))
+const Assistant = lazy(() => import('./ai/Assistant.jsx'))
+const planAI = (name) => lazy(() => import('./ai/PlanAI.jsx').then((m) => ({ default: m[name] })))
+const AIGoalToPlan = planAI('AIGoalToPlan')
+const AIPlanBrief = planAI('AIPlanBrief')
+const AIStateInsight = planAI('AIStateInsight')
+const AILensInsight = planAI('AILensInsight')
 
 const REPO = 'https://github.com/AHasenbein/lepus-solutions'
+const SECTIONS = [
+  { id: 'plan', label: 'Budget & lens' },
+  { id: 'ai', label: 'AI assist' },
+  { id: 'map', label: 'Map' },
+  { id: 'build', label: 'How to build' },
+  { id: 'compare', label: 'Compare' },
+  { id: 'rankings', label: 'Rankings' },
+]
 const { LENSES, allocateBudget } = engine
 // Optional engine exports, looked up by string so the stub engine still builds.
 const opt = (name) => (typeof engine[name] === 'function' ? engine[name] : null)
@@ -32,6 +60,10 @@ const LENS_KEYS = Object.keys(LENSES)
 const KNOWN_IDS = { lensKeys: LENS_KEYS, interventionIds: ALL_IV, fips: Object.keys(STATES) }
 const NEW_BUILD_ID = 'new-construction'
 const DEFAULT_BUDGET = budgetPresets.find((p) => p.amount === 1250000000)?.amount ?? 1e9
+const DEFAULT_SCENARIO = {
+  budget: DEFAULT_BUDGET, lens: LENS_KEYS[0], weights: null, excluded: [], enabled: ALL_IV,
+  spread: SCENARIO_LIMITS.spread.default, newBuild: SCENARIO_LIMITS.newBuild.default, stateCap: SCENARIO_LIMITS.stateCap.default,
+}
 
 function safeAllocate(params) {
   try {
@@ -66,6 +98,8 @@ export default function App() {
   const [enabled, setEnabled] = useState(initial.enabled?.length ? initial.enabled : ALL_IV)
   const [approved, setApproved] = useState([])
   const [selected, setSelected] = useState(null)
+  const [pinned, setPinned] = useState([]) // up to 3 states in the side-by-side comparison
+  const togglePin = (f) => setPinned((p) => (p.includes(f) ? p.filter((x) => x !== f) : p.length < 3 ? [...p, f] : p))
   const [metric, setMetric] = useState('dollars')
   const [showSources, setShowSources] = useState(false)
   const [copied, setCopied] = useState(false)
@@ -84,6 +118,14 @@ export default function App() {
   const weights = customWeights ?? LENSES[lensKey].weights
   const dBudget = useDeferredValue(budget)
   const dWeights = useDeferredValue(weights)
+
+  // Every scenario setting as one snapshot, for undo/redo and saved scenarios.
+  const scenario = useMemo(() => ({ budget, lens: lensKey, weights: customWeights, excluded, enabled, spread, newBuild, stateCap }), [budget, lensKey, customWeights, excluded, enabled, spread, newBuild, stateCap])
+  const applyScenario = useCallback((s) => {
+    setBudget(s.budget); setLensKey(s.lens); setCustomWeights(s.weights ?? null); setExcluded(s.excluded)
+    setEnabled(s.enabled); setSpread(s.spread); setNewBuild(s.newBuild); setStateCap(s.stateCap)
+  }, [])
+  const history = useHistory(scenario, applyScenario, { enabled: view === 'states' })
 
   const params = useMemo(
     () => ({ budget: dBudget, states: STATES, interventions: INTERVENTIONS, weights: dWeights, enabledInterventions: enabled, excludedFips: excluded, alpha: dSpread, maxSharePerState: dStateCap / 100, minSharePerIntervention: { [NEW_BUILD_ID]: dNewBuild / 100 } }),
@@ -170,34 +212,69 @@ export default function App() {
     act: { setBudget, pickLens, reject, select: setSelected, setView, setMetric },
   }
 
+  // Command palette (Ctrl/Cmd+K) and printable report.
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [reportOpen, setReportOpen] = useState(false)
+  const goTo = (id) => {
+    if (view !== 'states') setView('states')
+    setTimeout(() => {
+      const el = document.getElementById(id)
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }, view !== 'states' ? 80 : 0)
+  }
+  const paletteActions = [
+    ...SECTIONS.map((s) => ({ id: `go-${s.id}`, group: 'Go to', label: s.label, run: () => goTo(s.id) })),
+    ...Object.values(STATES).sort((a, b) => a.name.localeCompare(b.name)).map((s) => ({
+      id: `state-${s.fips}`, group: 'States', label: s.name, keywords: s.abbr,
+      hint: result?.byState?.[s.fips]?.dollars > 0 ? fmtMoney(result.byState[s.fips].dollars) : excluded.includes(s.fips) ? 'rejected' : undefined,
+      run: () => { setSelected(s.fips); goTo('map') },
+    })),
+    ...LENS_KEYS.map((k) => ({ id: `lens-${k}`, group: 'View as', label: `View as ${LENSES[k].label}`, keywords: 'lens stakeholder weights', hint: !customWeights && lensKey === k ? 'current' : undefined, run: () => { pickLens(k); if (view !== 'states') setView('states') } })),
+    ...budgetPresets.map((p) => ({ id: `budget-${p.label}`, group: 'Budget presets', label: `Budget: ${p.label}`, keywords: 'preset amount', hint: fmtMoney(p.amount), run: () => { setBudget(p.amount); if (view !== 'states') setView('states') } })),
+    ...INTERVENTIONS.map((iv) => {
+      const on = enabled.includes(iv.id)
+      return { id: `iv-${iv.id}`, group: 'Building approaches', label: `${on ? 'Turn off' : 'Turn on'}: ${iv.short || iv.name}`, keywords: `${iv.name} intervention approach toggle`, hint: on && enabled.length === 1 ? 'last one on' : undefined, run: () => toggleIv(iv.id) }
+    }),
+    { id: 'view-states', group: 'Actions', label: 'Switch to Nationwide (states)', keywords: 'geography view', run: () => setView('states') },
+    { id: 'view-city', group: 'Actions', label: 'Switch to City / County', keywords: 'geography view tract', run: () => setView('city') },
+    { id: 'report', group: 'Actions', label: 'Print / save PDF report', keywords: 'export print pdf report', run: () => { setView('states'); setReportOpen(true) } },
+    { id: 'export', group: 'Actions', label: 'Export plan (CSV + JSON)', keywords: 'download csv json', run: doExport },
+    { id: 'share', group: 'Actions', label: 'Copy scenario link', keywords: 'share url clipboard', run: share },
+    { id: 'sources', group: 'Actions', label: 'Open sources & methodology', keywords: 'citations data', run: () => setShowSources(true) },
+    { id: 'tour', group: 'Actions', label: 'Start the 60-second tour', keywords: 'help guide walkthrough', run: () => { setView('states'); setTourOpen(true) } },
+  ]
+
   return (
     <div className="flex min-h-screen flex-col bg-zinc-950 text-zinc-200">
       <PlaceholderBanner show={statesData.meta?.placeholder || interventionsData.meta?.placeholder} />
       <header className="relative z-50 sm:sticky sm:top-0 border-b border-zinc-800 bg-zinc-950/70 backdrop-blur-md">
-        <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <nav className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-3 sm:px-6">
           <div>
             <Logo />
             <PoweredBy className="mt-0.5 pl-8" />
           </div>
-          <div data-tour="geo-toggle" role="tablist" aria-label="Geography" className="inline-flex rounded-lg bg-zinc-900 p-1 ring-1 ring-inset ring-zinc-800">
+          <div data-tour="geo-toggle" role="tablist" aria-label="Geography" className="order-last inline-flex w-full rounded-lg bg-zinc-900 p-1 ring-1 ring-inset ring-zinc-800 sm:order-none sm:w-auto">
             {[['states', 'Nationwide (states)'], ['city', 'City / County']].map(([k, label]) => (
-              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${view === k ? 'bg-indigo-500 text-white' : 'text-zinc-400 hover:text-zinc-100'}`}>
+              <button key={k} type="button" role="tab" aria-selected={view === k} onClick={() => setView(k)} className={`flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none ${view === k ? 'bg-indigo-500 text-white' : 'text-zinc-400 hover:text-zinc-100'}`}>
                 {label}
               </button>
             ))}
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            <Button variant="ghost" onClick={() => setShowSources(true)}>Sources & methodology</Button>
+          <HeaderActions always={<><PaletteButton onClick={() => setPaletteOpen(true)} className="[&>kbd]:hidden sm:[&>kbd]:inline" /><ThemeToggle /></>}>
+            <Button variant="ghost" onClick={() => setShowSources(true)}>Sources<span className="xl:hidden 2xl:inline">&nbsp;& methodology</span></Button>
             <Button variant="secondary" onClick={share}>{copied ? 'Link copied' : 'Share scenario'}</Button>
             <Button variant="secondary" onClick={doExport} disabled={!result}>Export plan</Button>
-            <a href={REPO} target="_blank" rel="noreferrer" className="rounded-lg bg-white px-3.5 py-2 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200">Contribute on GitHub</a>
-          </div>
+            {view === 'states' && <Button variant="secondary" onClick={() => setReportOpen(true)} disabled={!result} title="Printable report with sources">Print report</Button>}
+            <a href={REPO} target="_blank" rel="noreferrer" className="rounded-lg bg-zinc-50 px-3.5 py-2 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200"><span className="xl:hidden 2xl:inline">Contribute on </span>GitHub</a>
+          </HeaderActions>
         </nav>
       </header>
 
       {view === 'city' ? (
         <main className="w-full flex-grow">
-          <CityView interventions={INTERVENTIONS} />
+          <Suspense fallback={<div className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6"><Skeleton lines={2} label="Loading city view" /><Skeleton className="h-[28rem]" lines={6} label="Loading city map" /></div>}>
+            <CityView interventions={INTERVENTIONS} initialHash={INITIAL_HASH} />
+          </Suspense>
         </main>
       ) : (
       <main className="mx-auto w-full max-w-7xl flex-grow space-y-6 px-4 py-8 sm:px-6">
@@ -205,7 +282,19 @@ export default function App() {
         <ImpactStrip result={result} states={STATES} sources={SOURCES} fieldSources={FIELD_SOURCES} presets={budgetPresets} budget={budget} />
         <HowItWorks sources={SOURCES} />
 
-        <div className="grid gap-6 lg:grid-cols-2">
+        <Scenarios
+          scenario={scenario}
+          onApply={applyScenario}
+          defaults={DEFAULT_SCENARIO}
+          known={KNOWN_IDS}
+          history={history}
+          states={STATES}
+          interventions={INTERVENTIONS}
+          lenses={LENSES}
+          newBuildId={NEW_BUILD_ID}
+          currentResult={result}
+        />
+        <div id="plan" className="grid scroll-mt-24 gap-6 lg:grid-cols-2">
           <div className="space-y-4">
             <BudgetControl budget={budget} onChange={setBudget} presets={budgetPresets} />
             <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 px-5 py-4">
@@ -252,12 +341,14 @@ export default function App() {
           <LensPicker lenses={LENSES} lensKey={lensKey} onLens={pickLens} weights={weights} onWeights={setCustomWeights} custom={!!customWeights} />
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-2">
-          <AIGoalToPlan lenses={LENSES} onApply={applyGoal} />
-          <AIPlanBrief context={aiContext} />
+        <div id="ai" className="grid scroll-mt-24 gap-6 lg:grid-cols-2">
+          <Suspense fallback={<><Skeleton label="Loading AI goal tool" /><Skeleton label="Loading AI plan brief" /></>}>
+            <AIGoalToPlan lenses={LENSES} onApply={applyGoal} />
+            <AIPlanBrief context={aiContext} />
+          </Suspense>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div id="map" className="grid scroll-mt-24 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <MapPanel states={STATES} result={result} metric={metric} onMetric={setMetric} selected={selected} onSelect={setSelected} />
           </div>
@@ -272,11 +363,15 @@ export default function App() {
             onExclude={reject}
             onRestore={restore}
             onClose={() => setSelected(null)}
+            weights={weights}
+            onSelect={setSelected}
+            pinned={pinned}
+            onTogglePin={togglePin}
           />
         </div>
-        {selected && <AIStateInsight context={aiContext} />}
+        {selected && <Suspense fallback={null}><AIStateInsight context={aiContext} /></Suspense>}
 
-        <div className="grid gap-6 lg:grid-cols-3">
+        <div id="build" className="grid scroll-mt-24 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
             <HowToBuild interventions={INTERVENTIONS} enabled={enabled} onToggle={toggleIv} result={result} sources={SOURCES} />
           </div>
@@ -292,9 +387,15 @@ export default function App() {
           />
         </div>
 
+        <div id="compare" aria-hidden="true" className="scroll-mt-24" />
+        <StateCompare pinned={pinned} states={STATES} result={result} onRemove={togglePin} onClear={() => setPinned([])} onSelect={setSelected} />
         <LensCompare byLens={byLens} states={STATES} activeKey={customWeights ? null : lensKey} />
-        <AILensInsight context={aiContext} />
+        <Robustness params={params} result={result} lenses={LENSES} states={STATES} />
+        <Suspense fallback={null}><AILensInsight context={aiContext} /></Suspense>
+        <div id="rankings" aria-hidden="true" className="scroll-mt-24" />
         <RankTable result={result} states={STATES} excluded={excluded} selected={selected} onSelect={setSelected} />
+
+        <SectionNav sections={SECTIONS} />
 
         {/* Sticky live readout (phones): result stays visible while you drag sliders. */}
         <div aria-hidden="true" className="pointer-events-none sticky bottom-3 z-10 lg:hidden">
@@ -323,18 +424,40 @@ export default function App() {
 
       {/* Screen readers hear the same change the hero flashes. */}
       <div className="sr-only" aria-live="polite">{delta ? Object.values(delta).filter((d) => d?.text).map((d) => d.text).join(', ') : ''}</div>
-      <Assistant context={view === 'city' ? { view: 'City / County planner — open the AI panel inside the city view for tract-level detail' } : aiContext} view={view} />
-      {tourOpen && <Tour onClose={() => { setTourOpen(false); markTourSeen() }} ctx={tourCtx} />}
+      <Suspense fallback={null}><Assistant context={view === 'city' ? { view: 'City / County planner — open the AI panel inside the city view for tract-level detail' } : aiContext} view={view} /></Suspense>
+      {tourOpen && <Suspense fallback={null}><Tour onClose={() => { setTourOpen(false); markTourSeen() }} ctx={tourCtx} /></Suspense>}
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} actions={paletteActions} />
+      {reportOpen && (
+        <Suspense fallback={null}>
+          <Report
+            open
+            onClose={() => setReportOpen(false)}
+            result={result}
+            gain={gain}
+            settings={{ budget, lensLabel, weights, excluded, enabled, spread, stateCap, newBuild }}
+            states={STATES}
+            interventions={INTERVENTIONS}
+            sources={SOURCES}
+            fieldSources={FIELD_SOURCES}
+            presets={budgetPresets}
+            scenarioUrl={window.location.href}
+          />
+        </Suspense>
+      )}
 
-      <SourcesModal
-        open={showSources}
-        onClose={() => setShowSources(false)}
-        sources={SOURCES}
-        fieldSources={FIELD_SOURCES}
-        interventions={INTERVENTIONS}
-        presets={budgetPresets}
-        explanation={result?.explanation}
-      />
+      {showSources && (
+        <Suspense fallback={null}>
+          <SourcesModal
+            open
+            onClose={() => setShowSources(false)}
+            sources={SOURCES}
+            fieldSources={FIELD_SOURCES}
+            interventions={INTERVENTIONS}
+            presets={budgetPresets}
+            explanation={result?.explanation}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }

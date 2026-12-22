@@ -47,4 +47,19 @@ function openRouterProxy(env) {
 export default defineConfig(({ mode }) => ({
   base: '/lepus-solutions/',
   plugins: [react(), tailwindcss(), openRouterProxy(loadEnv(mode, process.cwd(), ''))],
+  build: {
+    rollupOptions: {
+      output: {
+        // Long-lived vendor chunks: they change far less often than app code, so browsers keep
+        // them cached across deploys, and recharts only loads with the views that chart.
+        manualChunks(id) {
+          if (!id.includes('node_modules')) return undefined
+          if (/[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/.test(id)) return 'react'
+          if (/[\\/]node_modules[\\/](recharts|victory-vendor|@reduxjs|redux|react-redux|immer|reselect|decimal\.js-light|es-toolkit|eventemitter3|tiny-invariant|use-sync-external-store|clsx)[\\/]/.test(id)) return 'recharts'
+          if (/[\\/]node_modules[\\/](d3-[^\\/]+|internmap|topojson-client|us-atlas)[\\/]/.test(id)) return 'geo'
+          return undefined
+        },
+      },
+    },
+  },
 }))

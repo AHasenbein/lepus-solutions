@@ -209,7 +209,8 @@ export default function USMap({
                 <path
                   key={s.fips}
                   d={s.d}
-                  tabIndex={0}
+                  ref={(el) => { pathRefs.current[s.fips] = el }}
+                  tabIndex={s.fips === tabStop ? 0 : -1}
                   role="button"
                   aria-label={label}
                   aria-pressed={selectedFips === s.fips}
@@ -220,8 +221,8 @@ export default function USMap({
                     opacity: hover && hover.fips !== s.fips ? 0.8 : 1,
                   }}
                   onMouseMove={(e) => moveTip(e, s.fips)}
-                  onFocus={(e) => focusTip(e, s.fips)}
-                  onBlur={() => setHover(null)}
+                  onFocus={(e) => { focusTip(e, s.fips); setFocusFips(s.fips); setKbFocus(s.fips) }}
+                  onBlur={() => { setHover(null); setKbFocus(null) }}
                   onClick={(e) => {
                     e.stopPropagation()
                     select(s.fips)
@@ -232,6 +233,12 @@ export default function USMap({
                       select(s.fips)
                     } else if (e.key === 'Escape') {
                       select(null)
+                    } else if (DIRS[e.key]) {
+                      e.preventDefault()
+                      moveFocus(neighborOf(s.fips, e.key))
+                    } else if (e.key === 'Home' || e.key === 'End') {
+                      e.preventDefault()
+                      moveFocus(e.key === 'Home' ? STATES[0].fips : STATES[STATES.length - 1].fips)
                     }
                   }}
                 />

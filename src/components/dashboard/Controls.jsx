@@ -116,6 +116,47 @@ export function BudgetControl({ budget, onChange, presets }) {
   )
 }
 
+const MIX_COLORS = { shortage: 'bg-indigo-400', homelessness: 'bg-emerald-400', rentBurden: 'bg-amber-400', costEfficiency: 'bg-sky-400' }
+const MIX_MEANING = {
+  shortage: 'Missing homes affordable to ELI renters (NLIHC)',
+  homelessness: 'People counted homeless, unsheltered counted twice (HUD PIT)',
+  rentBurden: 'Renters paying half their income or more (ACS)',
+  costEfficiency: 'Lower local construction cost (HUD cost index)',
+}
+
+/** Stacked bar of the active lens weights, with what each signal measures. */
+function WeightMix({ weights, total, description }) {
+  const keys = Object.keys(WEIGHT_LABELS)
+  return (
+    <div className="rounded-lg border border-zinc-800 bg-zinc-950/40 p-4">
+      {description && <p className="text-sm text-zinc-300">{description}</p>}
+      <div className="mt-3 flex h-2.5 overflow-hidden rounded-full bg-zinc-800" role="img" aria-label={`Weights: ${keys.map((k) => `${WEIGHT_LABELS[k]} ${Math.round(((weights[k] ?? 0) / total) * 100)}%`).join(', ')}`}>
+        {keys.map((k) => {
+          const pct = ((weights[k] ?? 0) / total) * 100
+          return pct > 0 ? <span key={k} className={`${MIX_COLORS[k]} h-full transition-[width] duration-300`} style={{ width: `${pct}%` }} /> : null
+        })}
+      </div>
+      <ul className="mt-3 grid gap-2 sm:grid-cols-2">
+        {keys.map((k) => {
+          const pct = Math.round(((weights[k] ?? 0) / total) * 100)
+          return (
+            <li key={k} className={`flex gap-2 text-xs ${pct === 0 ? 'opacity-50' : ''}`}>
+              <span aria-hidden="true" className={`mt-1 h-2 w-2 flex-none rounded-sm ${MIX_COLORS[k]}`} />
+              <span className="min-w-0">
+                <span className="flex items-baseline gap-1.5">
+                  <span className="font-medium text-zinc-200">{WEIGHT_LABELS[k]}</span>
+                  <span className="tabular text-zinc-400">{pct}%</span>
+                </span>
+                <span className="block text-[11px] leading-snug text-zinc-400">{MIX_MEANING[k]}</span>
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}
+
 /** "View as" stakeholder picker, styled after the Lepus sign-in role picker. */
 export function LensPicker({ lenses, lensKey, onLens, weights, onWeights, custom }) {
   const [open, setOpen] = useState(false)
@@ -142,6 +183,7 @@ export function LensPicker({ lenses, lensKey, onLens, weights, onWeights, custom
             )
           })}
         </div>
+        <WeightMix weights={weights} total={total} description={custom ? 'Your own blend of the four need signals. Pick a stakeholder above to go back to a preset.' : lenses[lensKey]?.description} />
         <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="text-xs font-medium text-zinc-400 hover:text-zinc-200">
           {open ? 'Hide advanced weights' : 'Advanced: custom weights'} {open ? '▴' : '▾'}
         </button>
