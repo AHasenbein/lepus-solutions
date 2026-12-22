@@ -15,11 +15,6 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
-      - name: Engine tests
-        run: |
-          if ls src/engine/*.test.mjs 1>/dev/null 2>&1; then
-            node --test src/engine/
-          else
-            echo "No engine tests found; skipping."
-          fi
+      - name: Engine and city tests
+        run: npm test
       - run: npm run build

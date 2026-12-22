@@ -69,7 +69,7 @@ npm ci                 # install exact dependencies
 npm run dev            # start the local dev server (Vite)
 npm run build          # build the production bundle into dist/
 npm run lint           # run ESLint
-node --test src/engine/  # run the engine unit tests (Node built-in test runner)
+npm test               # run the engine and city unit tests (Node built-in test runner)
 npm run fetch:census   # refresh the ACS fields from the Census API
 ```
 

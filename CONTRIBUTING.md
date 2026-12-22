@@ -14,7 +14,7 @@ cd lepus-solutions
 npm ci
 npm run dev              # http://localhost:5173/lepus-solutions/
 npm run lint
-node --test src/engine/  # engine unit tests
+npm test                 # engine and city unit tests
 npm run build
 ```
 
@@ -55,7 +55,7 @@ Changing a contract needs its own coordinated PR that updates `CONTRACTS.md` and
 - [ ] Every new number has a cited source (in `sources` / `sourceIds` and `docs/DATA_SOURCES.md`)
 - [ ] Unknown values are `null`, not estimated
 - [ ] `npm run lint` has no errors
-- [ ] `node --test src/engine/` passes
+- [ ] `npm test` passes
 - [ ] `npm run build` succeeds
 - [ ] Contracts are unchanged, or `CONTRACTS.md` is updated with every consumer
 - [ ] Screens still render `<PoweredBy />`

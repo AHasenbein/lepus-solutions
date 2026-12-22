@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test": "node --test \"src/engine/*.test.mjs\"",
     "preview": "vite preview",
     "fetch:census": "node scripts/fetch-census.mjs"
   },
